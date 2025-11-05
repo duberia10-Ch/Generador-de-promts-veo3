@@ -1,0 +1,66 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Generador de Prompts Veo Pro V9</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.14.305/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+</head>
+<body>
+  <h1>🎬 Generador de Prompts Veo Pro V9</h1>
+  <input type="file" id="fileInput" accept=".txt,.pdf,.docx,.json,.md">
+  <button onclick="exportJSON()">Exportar JSON</button>
+  <div id="output"></div>
+
+  <script>
+  const output = document.getElementById('output');
+  const fileInput = document.getElementById('fileInput');
+
+  fileInput.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const ext = file.name.split('.').pop().toLowerCase();
+    let text = "";
+
+    if (ext === "txt" || ext === "md" || ext === "json") {
+      text = await file.text();
+    } else if (ext === "docx") {
+      const arrayBuffer = await file.arrayBuffer();
+      const result = await window.mammoth.extractRawText({ arrayBuffer });
+      text = result.value;
+    } else if (ext === "pdf") {
+      const pdf = await pdfjsLib.getDocument(await file.arrayBuffer()).promise;
+      let t = "";
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const txt = await page.getTextContent();
+        t += txt.items.map(it => it.str).join(" ") + "\n";
+      }
+      text = t;
+    }
+
+    const clips = text.split(/\n{2,}|\./).filter(t => t.trim().length > 10).map((clip, i) => ({
+      id: i + 1,
+      text: clip.trim(),
+      duration: "8s"
+    }));
+
+    output.innerHTML = "<h2>Escenas detectadas:</h2>" + clips.map(c => `<p><b>Clip ${c.id}:</b> ${c.text}</p>`).join("");
+    window.generated = { clips };
+  });
+
+  function exportJSON() {
+    if (!window.generated) return alert("Nada que exportar aún.");
+    const blob = new Blob([JSON.stringify(window.generated, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = "proyecto_veo.json";
+    a.click();
+  }
+  </script>
+</body>
+</html>
